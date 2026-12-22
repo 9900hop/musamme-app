@@ -48,10 +48,6 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .note{color:var(--mute);font-size:.85rem;margin-top:16px}
 .err{color:var(--bad);font-weight:600}
 </style>
-
-<meta name="theme-color" content="#2b4c9b">
-<link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" href="./icon-192.png" type="image/png">
 </head>
 <body>
 <main>
@@ -134,21 +130,81 @@ function setMode(m){mode=m;$("mRead").setAttribute("aria-pressed",m==="read");$(
 
 function start(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR){$("live").innerHTML='<span class="err">المتصفح لا يدعم التعرف على الصوت. استخدم كروم أو إيدج.</span>';return}
-  rec=new SR();rec.lang="ar-SA";rec.continuous=true;rec.interimResults=true;
-  finals="";
-  rec.onresult=e=>{
-    let f="",it="";
-    for(let i=0;i<e.results.length;i++){const r=e.results[i];(r.isFinal?(f+=r[0].transcript+" "):(it+=r[0].transcript+" "))}
-    finals=f;spoken=base+f+it;align(spoken);paint();
-    $("live").textContent=spoken.trim().split(/\s+/).slice(-6).join(" ");
-  };
-  rec.onerror=e=>{
-    const m={"not-allowed":"لم يُسمح بالميكروفون. فعّل الإذن من إعدادات المتصفح.","service-not-allowed":"الميكروفون غير متاح هنا. افتح الصفحة في نافذة متصفح مستقلة.","no-speech":"لم أسمع صوتًا. اقترب من الميكروفون وأعد المحاولة.","network":"يلزم اتصال بالإنترنت للتعرف على الصوت."}[e.error]||"تعذّر التسجيل ("+e.error+").";
-    $("live").innerHTML='<span class="err">'+m+'</span>';
-  };
-  rec.onend=()=>{base=spoken+" ";if(listening){try{rec.start();}catch(_){}}};
-  try{rec.start();listening=true;$("rec").textContent="إيقاف";$("rec").classList.add("on");}catch(_){}
+  if(!SR){
+    $("live").innerHTML='<span class="err">هذا المتصفح لا يدعم التعرف على الصوت. جرّب Google Chrome المحدّث.</span>';
+    return;
+  }
+  if(!window.isSecureContext){
+    $("live").innerHTML='<span class="err">يجب فتح التطبيق من رابط HTTPS آمن.</span>';
+    return;
+  }
+  try{
+    rec=new SR();
+    rec.lang="ar-EG";
+    rec.continuous=false;
+    rec.interimResults=true;
+    rec.maxAlternatives=1;
+    spoken=base||"";
+    listening=true;
+    $("live").textContent="جاري الاستماع… تكلّم الآن";
+    $("rec").textContent="إيقاف";
+    $("rec").classList.add("on");
+
+    rec.onresult=e=>{
+      let textNow="";
+      for(let i=0;i<e.results.length;i++){
+        textNow += e.results[i][0].transcript+" ";
+      }
+      spoken=(base||"")+textNow;
+      align(spoken);
+      paint();
+      $("live").textContent=textNow.trim().split(/\s+/).slice(-8).join(" ");
+    };
+
+    rec.onerror=e=>{
+      if(e.error==="aborted" && listening) return;
+      const messages={
+        "not-allowed":"لم يُسمح باستخدام الميكروفون. اسمح لـ Chrome بالميكروفون من إعدادات الموقع.",
+        "service-not-allowed":"خدمة التعرف على الصوت محظورة. جرّب Chrome وحدّث تطبيق Google.",
+        "no-speech":"لم يتم التقاط صوت. اضغط التسميع وتحدث بوضوح.",
+        "network":"تعذر الاتصال بخدمة التعرف على الصوت. تأكد من الإنترنت وأوقف VPN إن وجد.",
+        "audio-capture":"لم يتم العثور على ميكروفون متاح."
+      };
+      $("live").innerHTML='<span class="err">'+(messages[e.error]||("حدث خطأ في التعرف على الصوت: "+e.error))+'</span>';
+      if(e.error!=="no-speech" && e.error!=="aborted"){
+        listening=false;
+        $("rec").textContent="ابدأ التسميع";
+        $("rec").classList.remove("on");
+      }
+    };
+
+    rec.onend=()=>{
+      if(listening){
+        base=spoken.trim()?spoken.trim()+" ":"";
+        window.setTimeout(()=>{
+          if(listening){
+            try{rec.start();}
+            catch(err){
+              listening=false;
+              $("rec").textContent="ابدأ التسميع";
+              $("rec").classList.remove("on");
+              $("live").innerHTML='<span class="err">تعذر إعادة تشغيل الميكروفون. اضغط «ابدأ التسميع» للمحاولة مجددًا.</span>';
+            }
+          }
+        },350);
+      }else{
+        $("rec").textContent="ابدأ التسميع";
+        $("rec").classList.remove("on");
+      }
+    };
+
+    rec.start();
+  }catch(err){
+    listening=false;
+    $("rec").textContent="ابدأ التسميع";
+    $("rec").classList.remove("on");
+    $("live").innerHTML='<span class="err">تعذر بدء التسجيل. تأكد من إذن الميكروفون واستخدم Chrome.</span>';
+  }
 }
 function stop(){listening=false;try{rec&&rec.stop()}catch(_){};$("rec").textContent="ابدأ التسميع";$("rec").classList.remove("on");
   const left=state.indexOf(0);if(left>=0&&state.some(s=>s)){for(let j=left;j<state.length;j++)if(words[j].k)state[j]=state[j]||0}paint()}
@@ -158,14 +214,6 @@ $("mRead").onclick=()=>setMode("read");$("mMem").onclick=()=>setMode("mem");
 $("sura").innerHTML=SURAS.map((s,i)=>`<option value="${i}">سورة ${s.n}</option>`).join("");
 $("sura").onchange=e=>{if(listening)stop();load(+e.target.value)};
 load(0);
-</script>
-
-<script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./service-worker.js").catch(() => {});
-  });
-}
 </script>
 </body>
 </html>
