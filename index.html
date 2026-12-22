@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مُسمِّع: تسميع وحفظ القرآن</title>
+<meta name="claude:search" content="Arabic web app for reciting and memorizing short Quran surahs. It listens through the microphone, highlights each word green when recited correctly and red when missed, and has a memorization mode that hides the text. Similar to the Tarteel Quran memorization app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#eef2ef;--card:#fff;--ink:#16302b;--mute:#5d716c;--line:#d3dcd8;--acc:#2b4c9b;--ok:#1f7a4d;--okbg:#dff3e7;--bad:#b3382c;--badbg:#fbe3df;--hid:#c9d3cf}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1a1e;--card:#16262b;--ink:#e6efec;--mute:#93a8a2;--line:#2a3f45;--acc:#8fb0ff;--ok:#6fd49b;--okbg:#17382a;--bad:#ff8f82;--badbg:#3d1d1a;--hid:#2c4249}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1a1e;--card:#16262b;--ink:#e6efec;--mute:#93a8a2;--line:#2a3f45;--acc:#8fb0ff;--ok:#6fd49b;--okbg:#17382a;--bad:#ff8f82;--badbg:#3d1d1a;--hid:#2c4249}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Cairo,system-ui,sans-serif;line-height:1.6}
+main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.5rem;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 18px;font-size:.95rem}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+select,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 14px;min-height:44px}
+select{flex:1;min-width:160px}
+button{cursor:pointer;font-weight:600}
+button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{border:0;border-radius:0;background:transparent;min-height:42px}
+.seg button[aria-pressed="true"]{background:var(--acc);color:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .seg button[aria-pressed="true"]{color:#0f1a1e}}
+.mushaf{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 20px;font-family:"Amiri Quran","Traditional Arabic",serif;font-size:clamp(1.7rem,6vw,2.3rem);line-height:2.5;text-align:justify}
+.ayah{display:inline}
+.num{font-family:Cairo,sans-serif;font-size:.9rem;color:var(--acc);border:1.5px solid var(--acc);border-radius:50%;display:inline-grid;place-items:center;width:1.9rem;height:1.9rem;margin:0 4px;vertical-align:middle}
+.w{padding:0 3px;border-radius:6px;transition:background .2s,color .2s}
+.w.ok{background:var(--okbg);color:var(--ok)}
+.w.miss{background:var(--badbg);color:var(--bad)}
+.w.hide{color:transparent;background:var(--hid);user-select:none;border-radius:6px}
+.w.hide.cur{outline:2px dashed var(--acc)}
+.w.cur:not(.hide){border-bottom:3px solid var(--acc)}
+.mic{display:flex;align-items:center;gap:14px;margin:16px 0}
+.rec{background:var(--acc);color:#fff;border:0;border-radius:999px;padding:12px 26px;font-size:1.05rem;min-height:52px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .rec{color:#0f1a1e}}
+.rec.on{background:var(--bad)}
+.live{color:var(--mute);font-size:.95rem;flex:1;min-height:1.5em}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
+.stat b{display:block;font-size:1.5rem}
+.stat span{color:var(--mute);font-size:.85rem}
+.note{color:var(--mute);font-size:.85rem;margin-top:16px}
+.err{color:var(--bad);font-weight:600}
+</style>
+
+<meta name="theme-color" content="#2b4c9b">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png" type="image/png">
+</head>
+<body>
+<main>
+<h1>مُسمِّع</h1>
+<p class="sub">اختر سورة، اضغط «ابدأ التسميع»، وتلُ من الذاكرة أو من المصحف.</p>
+
+<div class="bar">
+  <select id="sura" aria-label="السورة"></select>
+  <div class="seg" role="group" aria-label="الوضع">
+    <button id="mRead" aria-pressed="true">قراءة</button>
+    <button id="mMem" aria-pressed="false">حفظ</button>
+  </div>
+</div>
+
+<div class="mic">
+  <button class="rec" id="rec">ابدأ التسميع</button>
+  <div class="live" id="live" aria-live="polite"></div>
+  <button id="reset" aria-label="إعادة">إعادة</button>
+</div>
+
+<div class="mushaf" id="mushaf"></div>
+
+<div class="stats" style="margin-top:16px">
+  <div class="stat"><b id="sOk">0</b><span>كلمات صحيحة</span></div>
+  <div class="stat"><b id="sMiss">0</b><span>كلمات فائتة</span></div>
+  <div class="stat"><b id="sAcc">0٪</b><span>الدقة</span></div>
+</div>
+<p class="note">في وضع الحفظ تُخفى الكلمات وتظهر عند تلاوتها صحيحة. يعمل التعرف على الصوت في متصفح كروم أو إيدج، ويحتاج إذن الميكروفون واتصالًا بالإنترنت. النتائج تقديرية، فراجع تلاوتك مع معلّم مجوّد.</p>
+</main>
+
+<script>
+const SURAS=[
+{n:"الفاتحة",a:["بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ","ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ","ٱلرَّحْمَٰنِ ٱلرَّحِيمِ","مَٰلِكِ يَوْمِ ٱلدِّينِ","إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ","ٱهْدِنَا ٱلصِّرَٰطَ ٱلْمُسْتَقِيمَ","صِرَٰطَ ٱلَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ ٱلْمَغْضُوبِ عَلَيْهِمْ وَلَا ٱلضَّآلِّينَ"]},
+{n:"النصر",a:["إِذَا جَآءَ نَصْرُ ٱللَّهِ وَٱلْفَتْحُ","وَرَأَيْتَ ٱلنَّاسَ يَدْخُلُونَ فِى دِينِ ٱللَّهِ أَفْوَاجًا","فَسَبِّحْ بِحَمْدِ رَبِّكَ وَٱسْتَغْفِرْهُ إِنَّهُۥ كَانَ تَوَّابًۢا"]},
+{n:"الإخلاص",a:["قُلْ هُوَ ٱللَّهُ أَحَدٌ","ٱللَّهُ ٱلصَّمَدُ","لَمْ يَلِدْ وَلَمْ يُولَدْ","وَلَمْ يَكُن لَّهُۥ كُفُوًا أَحَدٌۢ"]},
+{n:"الفلق",a:["قُلْ أَعُوذُ بِرَبِّ ٱلْفَلَقِ","مِن شَرِّ مَا خَلَقَ","وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ","وَمِن شَرِّ ٱلنَّفَّٰثَٰتِ فِى ٱلْعُقَدِ","وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ"]},
+{n:"الناس",a:["قُلْ أَعُوذُ بِرَبِّ ٱلنَّاسِ","مَلِكِ ٱلنَّاسِ","إِلَٰهِ ٱلنَّاسِ","مِن شَرِّ ٱلْوَسْوَاسِ ٱلْخَنَّاسِ","ٱلَّذِى يُوَسْوِسُ فِى صُدُورِ ٱلنَّاسِ","مِنَ ٱلْجِنَّةِ وَٱلنَّاسِ"]},
+{n:"الكوثر",a:["إِنَّآ أَعْطَيْنَٰكَ ٱلْكَوْثَرَ","فَصَلِّ لِرَبِّكَ وَٱنْحَرْ","إِنَّ شَانِئَكَ هُوَ ٱلْأَبْتَرُ"]},
+{n:"العصر",a:["وَٱلْعَصْرِ","إِنَّ ٱلْإِنسَٰنَ لَفِى خُسْرٍ","إِلَّا ٱلَّذِينَ ءَامَنُوا۟ وَعَمِلُوا۟ ٱلصَّٰلِحَٰتِ وَتَوَاصَوْا۟ بِٱلْحَقِّ وَتَوَاصَوْا۟ بِٱلصَّبْرِ"]}
+];
+const $=id=>document.getElementById(id);
+const AR=n=>String(n).replace(/\d/g,d=>"٠١٢٣٤٥٦٧٨٩"[d]);
+function norm(s){return s.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/ؤ/g,"و").replace(/ئ/g,"ي").replace(/[ءا]/g,"").replace(/[^\u0621-\u064A]/g,"")}
+function sim(a,b){if(a===b)return 1;const m=a.length,n=b.length;if(!m||!n)return 0;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return 1-p[n]/Math.max(m,n)}
+
+let words=[],state=[],mode="read",rec=null,listening=false,spoken="",finals="",base="";
+function load(i){
+  words=[];const html=SURAS[i].a.map((t,k)=>{
+    const ws=t.split(" ").map(w=>{const idx=words.length;words.push({t:w,k:norm(w)});return `<span class="w" data-i="${idx}">${w}</span>`}).join(" ");
+    return `<span class="ayah">${ws} <span class="num">${AR(k+1)}</span></span> `}).join("");
+  $("mushaf").innerHTML=html;reset();
+}
+function reset(){state=words.map(()=>0);finals="";spoken="";base="";$("live").textContent="";paint()}
+// state: 0 pending, 1 ok, 2 miss
+function align(text){
+  state=words.map(()=>0);
+  const sp=text.split(/\s+/).map(norm).filter(Boolean);let i=0;
+  for(const s of sp){
+    let hit=-1;
+    for(let d=0;d<=3&&i+d<words.length;d++){const e=words[i+d].k;if(!e){continue}if(sim(s,e)>=0.7){hit=i+d;break}}
+    if(hit>=0){for(let j=i;j<hit;j++)if(words[j].k)state[j]=2;state[hit]=1;i=hit+1}
+  }
+  while(i<words.length&&!words[i].k){state[i]=1;i++}
+  return i;
+}
+let pos=0;
+function paint(){
+  const els=$("mushaf").querySelectorAll(".w");
+  let cur=state.indexOf(0);
+  els.forEach((el,i)=>{
+    const s=state[i];
+    el.className="w"+(s===1?" ok":s===2?" miss":"")+(mode==="mem"&&s!==1&&s!==2?" hide":"")+(i===cur?" cur":"");
+    if(mode==="mem"&&s===2)el.className="w miss";
+  });
+  const ok=state.filter(s=>s===1).length,ms=state.filter(s=>s===2).length;
+  $("sOk").textContent=AR(ok);$("sMiss").textContent=AR(ms);
+  const done=ok+ms;$("sAcc").textContent=done?AR(Math.round(ok/done*100))+"٪":"٠٪";
+}
+function setMode(m){mode=m;$("mRead").setAttribute("aria-pressed",m==="read");$("mMem").setAttribute("aria-pressed",m==="mem");paint()}
+
+function start(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){$("live").innerHTML='<span class="err">المتصفح لا يدعم التعرف على الصوت. استخدم كروم أو إيدج.</span>';return}
+  rec=new SR();rec.lang="ar-SA";rec.continuous=true;rec.interimResults=true;
+  finals="";
+  rec.onresult=e=>{
+    let f="",it="";
+    for(let i=0;i<e.results.length;i++){const r=e.results[i];(r.isFinal?(f+=r[0].transcript+" "):(it+=r[0].transcript+" "))}
+    finals=f;spoken=base+f+it;align(spoken);paint();
+    $("live").textContent=spoken.trim().split(/\s+/).slice(-6).join(" ");
+  };
+  rec.onerror=e=>{
+    const m={"not-allowed":"لم يُسمح بالميكروفون. فعّل الإذن من إعدادات المتصفح.","service-not-allowed":"الميكروفون غير متاح هنا. افتح الصفحة في نافذة متصفح مستقلة.","no-speech":"لم أسمع صوتًا. اقترب من الميكروفون وأعد المحاولة.","network":"يلزم اتصال بالإنترنت للتعرف على الصوت."}[e.error]||"تعذّر التسجيل ("+e.error+").";
+    $("live").innerHTML='<span class="err">'+m+'</span>';
+  };
+  rec.onend=()=>{base=spoken+" ";if(listening){try{rec.start();}catch(_){}}};
+  try{rec.start();listening=true;$("rec").textContent="إيقاف";$("rec").classList.add("on");}catch(_){}
+}
+function stop(){listening=false;try{rec&&rec.stop()}catch(_){};$("rec").textContent="ابدأ التسميع";$("rec").classList.remove("on");
+  const left=state.indexOf(0);if(left>=0&&state.some(s=>s)){for(let j=left;j<state.length;j++)if(words[j].k)state[j]=state[j]||0}paint()}
+$("rec").onclick=()=>listening?stop():start();
+$("reset").onclick=()=>{if(listening)stop();reset()};
+$("mRead").onclick=()=>setMode("read");$("mMem").onclick=()=>setMode("mem");
+$("sura").innerHTML=SURAS.map((s,i)=>`<option value="${i}">سورة ${s.n}</option>`).join("");
+$("sura").onchange=e=>{if(listening)stop();load(+e.target.value)};
+load(0);
+</script>
+
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
